@@ -1,0 +1,6 @@
+{
+  "name": "local-glb-viewer", "private": true,
+  "scripts": { "build": "node build.mjs", "build:exe": "node build.mjs --exe" },
+  "dependencies": { "three": "0.140.2", "hammerjs": "2.0.8", "@tweenjs/tween.js": "18.6.4" },
+  "devDependencies": { "esbuild": "0.25.12" }
+}

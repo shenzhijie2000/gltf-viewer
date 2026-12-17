@@ -5,6 +5,19 @@
 
 效果示例：[Astronaut](https://solome.js.org/gltf-viewer/examples/)。
 
+## Windows 本地查看器
+
+`desktop/` 是本仓库新增的离线查看工具，复用 `resources/gltf-viewer/` 的源码。双击 `GLB查看器.exe` 可以选择文件，也可以把 GLB 拖到 EXE 图标或已打开的窗口。带外部贴图的 glTF 可通过“打开文件夹”载入。
+
+从仓库根目录执行以下命令即可构建，无需安装根目录的 npm 依赖（需要 Node.js 18+；构建 EXE 还需要 Windows 的 .NET Framework 4.x C# 编译器）：
+
+```sh
+npm --prefix desktop ci
+npm --prefix desktop run build:exe
+```
+
+生成 `desktop/GLB查看器.exe` 和 `desktop/GLB查看器.html`。只构建 HTML 可改用 `npm --prefix desktop run build`。两个成品均可单独分发，无需附带 Node.js；发布时可作为 GitHub Release 附件上传。
+
 ## Usage
 
 ### 安装

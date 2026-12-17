@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import Hammer from 'hammerjs'
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader'
-import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader'
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js'
+import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 import uuid from './uuid'
 import { Subscribe } from './Subscribe'
@@ -25,7 +25,6 @@ export interface GLTFViewerSize {
   height?: number
 }
 
-const loader = new GLTFLoader()
 
 /**
  * 配置项：可以对光照、背景色等进行自定义配置。
@@ -236,6 +235,7 @@ class Controller {
     addMouseWheel(this.element, __onMouseWheel)
 
     this.dispose = () => {
+      this.pause()
       hammerManager.destroy()
       removeMouseWheel(this.element, __onMouseWheel)
       this.clear()
@@ -252,7 +252,16 @@ class Controller {
   clear() {
     if (this.target) {
       this.scene.remove(this.target.scene)
-      this.update(defaultPos)
+      const used = new Set<any>()
+      const release = (asset: any) => { if (asset && !used.has(asset)) { used.add(asset); asset.dispose?.() } }
+      this.target.scene.traverse((node: any) => {
+        release(node.geometry)
+        for (const mat of [].concat(node.material || []) as any[]) {
+          for (const value of Object.values(mat) as any[]) if (value?.isTexture) release(value)
+          release(mat)
+        }
+        release(node.skeleton)
+      })
       this.target = undefined
     }
   }
@@ -268,21 +277,19 @@ class Controller {
   }
 
   setTarget(object: GLTF) {
-    if (this.target) {
-      this.scene.remove(this.target.scene)
-    }
+    if (this.target) { this.clear(); Object.assign(this, defaultPos) }
     this.target = object
-    this.target.scene.visible = false
     this.scene.add(this.target.scene)
-
-    setTimeout(() => {
-      if (object === this.target) {
-        this.target.scene.visible = true
-        this.update({})
-        this.callbacks.loaded(object, this.scene, this.renderer)
-      }
-    }, 50)
+    new THREE.Box3().setFromObject(object.scene).getBoundingSphere(this.bounds)
+    this.bounds.radius = Math.max(this.bounds.radius, 1e-8)
+    this.camera.near = this.bounds.radius / 100
+    this.camera.far = this.bounds.radius * 20
+    this.camera.updateProjectionMatrix()
+    this.update({})
+    this.callbacks.loaded(object, this.scene, this.renderer)
   }
+
+  private bounds = new THREE.Sphere()
 
   get element() {
     return this.renderer.domElement
@@ -336,13 +343,7 @@ class Controller {
 
     if (!this.target || !this.target.scene) return
 
-    const boxHelper = new THREE.BoxHelper(this.target.scene, 0x2bb8aa)
-    const { center, radius } = boxHelper.geometry.boundingSphere || {}
-    if (!center || !radius) return
-
-    const box = new THREE.Box3()
-    box.expandByObject(this.target.scene)
-    box.getCenter(center)
+    const { center, radius } = this.bounds
 
     longitude = formatRad(longitude)
     latitude = Math.max(-Math.PI / 2 + 0.01, Math.min(+Math.PI / 2, latitude))
@@ -488,17 +489,17 @@ class Controller {
     this.update({ fov: fov <= 1 ? 1 : fov })
   }
 
-  load(url: string) {
+  load(url: string, manager?: THREE.LoadingManager) {
     return new Promise((resolve, reject) => {
       this.callbacks.willLoad()
-      loader.load(
+      new GLTFLoader(manager).load(
         url,
         (gltf) => {
           this.setTarget(gltf)
           resolve(true)
         },
         (xhr) => {
-          this.callbacks.progressing((xhr.loaded / xhr.total) * 100)
+          if (xhr.total) this.callbacks.progressing((xhr.loaded / xhr.total) * 100)
         },
         (error) => {
           this.callbacks.loadError(error)
@@ -642,11 +643,11 @@ export class GLTFViewer extends Subscribe<GLTFViewerEventMap> {
    * @param url glTF 模型CDN地址
    * @param options adaptive 是否开启自适应fov
    */
-  load(url: string) {
+  load(url: string, manager?: THREE.LoadingManager) {
     const controller = caches[this.uuid]
     if (!controller) throw new Error(ERROR_NO_CONTROLLER)
 
-    controller.load(url)
+    return controller.load(url, manager)
   }
 
   /**
